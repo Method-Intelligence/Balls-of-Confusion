@@ -1,0 +1,82 @@
+import { createRolloverLights } from './rollovers.js';
+import { createTableSound } from './sound.js';
+import { createArtStudio } from './art-studio.js';
+import { table } from './table.js';
+import { createGame } from './physics.js';
+import { createView } from './view.js';
+import { createLayoutEditor } from './layout-editor.js';
+const byId=id=>document.getElementById(id);
+const field=byId('field'), launch=byId('launch'), pause=byId('pause');
+const buttons=[byId('left'),byId('right')];
+byId('theme').textContent=byId('table-name').textContent=table.name;
+const sound=createTableSound(byId('game-sound'));
+for (const button of document.querySelectorAll('[data-preview-hit]')) {
+  button.addEventListener('click', () => { sound.unlock(); sound.play(button.dataset.previewHit); });
+}
+const lights = createRolloverLights();
+const game = createGame((message, effect, stage, lane) => {
+  byId('message').textContent = message;
+  if (effect === 'lane') {
+    const cue = lights.collect(game.laneBank, stage, lane, performance.now()/1000);
+    sound.play(effect, cue);
+  } else if (effect) sound.play(effect);
+  sync();
+});
+const view=createView(field,game);
+byId('lane-points').textContent=game.laneBank.points;
+byId('lane-bonus').textContent=game.laneBank.bonus;
+function sync(){
+
+  byId('score').textContent=String(game.score).padStart(6,'0');
+  byId('ball-count').textContent=game.inPlay+' / '+table.balls;
+  const available=game.nextBall;
+  launch.textContent=game.phase==='over'?'Play again':!available?'All launched':game.inPlay?'Launch next ball':'Launch ball';
+  launch.disabled=game.phase!=='over' && (!available || game.phase==='editing' || game.phase==='paused');
+  pause.disabled=game.phase!=='playing'&&game.phase!=='paused';
+  pause.textContent=game.phase==='paused'?'Resume game':'Pause game';
+}
+function focusTable(){field.focus({preventScroll:true});}
+launch.addEventListener('click',()=>{focusTable();sound.unlock();game.launch();});
+pause.addEventListener('click',()=>{game.pause();focusTable();});
+const held=[new Set(),new Set()];
+function flip(i,source,pressed){
+  if(pressed && !held[i].size && game.phase!=='paused' && game.phase!=='editing'){sound.unlock();sound.play('flipper');}
+  if(pressed)held[i].add(source);else held[i].delete(source);game.flippers[i].down=held[i].size>0;buttons[i].classList.toggle('on',game.flippers[i].down);}
+function release(){held.forEach((set,i)=>{set.clear();flip(i,'',false);});}
+buttons.forEach((button,i)=>{
+  button.addEventListener('pointerdown',e=>{e.preventDefault();focusTable();button.setPointerCapture(e.pointerId);flip(i,e.pointerId,true);});
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,e=>flip(i,e.pointerId,false));
+  button.addEventListener('click',e=>{if(e.detail===0){flip(i,'activate',true);setTimeout(()=>flip(i,'activate',false),110);}});
+});
+const keys={ArrowLeft:0,KeyZ:0,ArrowRight:1,KeyM:1};
+window.addEventListener('keydown',e=>{
+  if(game.phase==='editing')return;
+  if(e.ctrlKey||e.altKey||e.metaKey||e.target.closest('summary,a,input,textarea')||e.target.closest('#workshop,#art-studio'))return;
+  if(e.code in keys){e.preventDefault();flip(keys[e.code],e.code,true);}
+  else if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();if(!e.repeat){focusTable();sound.unlock();game.launch();}}
+  else if(e.code==='KeyP'&&!e.repeat){e.preventDefault();game.pause();}
+});
+window.addEventListener('keyup',e=>{if(e.code in keys)flip(keys[e.code],e.code,false);});
+function suspend(){release();if(game.phase==='playing')game.pause();}
+window.addEventListener('blur',suspend);document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
+field.addEventListener('pointerdown',e=>{if(game.phase!=='editing' && e.target.tagName!=='BUTTON')focusTable();});
+createLayoutEditor(field,game,view,release,sync);
+createArtStudio(game,view);
+byId('message').textContent='Ready. Launch your first ball.';sync();
+const laneCount = byId('lane-count');
+let lastMask = -1;
+let last = performance.now();
+function frame(now) {
+  game.advance((now-last)/1000);
+  last = now;
+  const bank = game.laneBank;
+  lights.update(bank, performance.now()/1000);
+  if (bank.lampMask !== lastMask) {
+    lastMask = bank.lampMask;
+    const count = bank.labels.filter((_, i) => lastMask & (1 << i)).length;
+    laneCount.textContent = count+' / '+bank.labels.length;
+  }
+  view.draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

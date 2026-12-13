@@ -1,0 +1,28 @@
+// Coordinates are in playfield units. X grows to the right and Y toward the drain.
+export const table = {
+  name: 'Balls of Confusion',
+  layoutId: 'Orbit Club', // Keep visitors’ saved layouts when the display name changes.
+  width: 120,
+  // Set a slot after binding the Project image in Midom’s Project Media panel, for example '../assets/backglass.png'.
+  artwork: {surface:'', bumper1:'', bumper2:'', bumper3:'', bumper4:'', bumper5:'', marquee:'', apron:''},
+  palette: { felt: '#1450a2', ink: '#edfaff', accent: '#70cfff', gold: '#b7edff', mint: '#56c7ff' },
+  gravity: 46, balls: 3, launchSpeed: 136, flipperKick: 99,
+  bumpers: [
+    { x: 35, y: 38, radius: 7, points: 100 },
+    { x: 76, y: 40, radius: 7, points: 100 },
+    { x: 57, y: 63, radius: 8, points: 200 }
+  ],
+  // Movable rebound bars. dx and dy are half the bar length in each direction.
+  deflectors: [
+    { x: 19, y: 77, dx: 4, dy: 5 },
+    { x: 88, y: 77, dx: 4, dy: -5 }
+  ],
+  // A–C rollover lanes. The bank moves as one piece in Edit layout.
+  laneBank: { x: 55, y: 20, spacing: 10, halfLength: 4.5, points: 75, bonus: 300 },
+  // Each rail is [startX, startY, endX, endY]. The last rail divides the launch lane.
+  rails: [[3,24,13,8],[13,8,25,4],[25,4,92,4],[92,4,117,24],
+          [3,24,3,113],[3,113,35,133],[117,24,117,146],[117,146,107,146],
+          [107,146,107,35],[107,112,79,133]],
+  flippers: [{x:35,y:134,side:1},{x:79,y:134,side:-1}],
+  ballRadius: 2.25, flipperLength: 17, flipperRadius: 2.1
+};
