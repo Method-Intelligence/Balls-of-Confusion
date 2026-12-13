@@ -12,3 +12,7 @@ body{background:radial-gradient(ellipse 750px 480px at 32% 0,#87d1ff 0%,transpar
 .art-form a{color:#14559a;font-weight:650}.art-sizes th:last-child,.art-sizes td:last-child{white-space:normal}#project-art-lesson li{margin:.45em 0;line-height:1.5}
 .piece-counts{margin:12px 0}.piece-counts>div{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:5px;margin:4px 0}.piece-counts b{font:600 .8em Consolas,monospace;white-space:nowrap}.piece-counts button{padding:4px 9px;min-height:32px}.piece-counts button:last-child{color:white;background:#19568f}
 .game-options{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.game-options button{flex:1 1 auto}
+
+#deflector-angle-row:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.65rem 0;font-weight:650}#deflector-angle{font:inherit;padding:.35rem .5rem;border:1px solid #5985af;border-radius:.4rem;color:#10385c;background:#edf7ff}
+
+.buttons{flex-wrap:wrap}.launch-power{flex:0 0 100%;box-sizing:border-box;display:grid;grid-template-columns:1fr auto;padding:2px 4px;color:#e5f7ff;font-size:.82rem}.launch-power label{font-weight:700}.launch-power output{font-variant-numeric:tabular-nums}.launch-power>div{grid-column:1/-1;display:flex;gap:8px;align-items:center}.launch-power input{accent-color:#82dcff;flex:1;min-width:0;height:24px;margin:0}.launch-power small{font-size:.73rem}

@@ -36,7 +36,14 @@ function sync(){
   pause.textContent=game.phase==='paused'?'Resume game':'Pause game';
 }
 function focusTable(){field.focus({preventScroll:true});}
-launch.addEventListener('click',()=>{focusTable();sound.unlock();game.launch();});
+const power=byId('launch-power');
+function showPower(){
+  byId('power-value').value=power.value+'%';
+  power.setAttribute('aria-valuetext',power.value+' percent');
+}
+power.addEventListener('input',showPower);showPower();
+function fire(){focusTable();sound.unlock();game.launch(power.valueAsNumber);}
+launch.addEventListener('click',fire);
 pause.addEventListener('click',()=>{game.pause();focusTable();});
 const held=[new Set(),new Set()];
 function flip(i,source,pressed){
@@ -51,9 +58,12 @@ buttons.forEach((button,i)=>{
 const keys={ArrowLeft:0,KeyZ:0,ArrowRight:1,KeyM:1};
 window.addEventListener('keydown',e=>{
   if(game.phase==='editing')return;
+  if(e.target===power && e.code==='Space' && !e.ctrlKey && !e.metaKey && !e.altKey){
+    e.preventDefault();if(!e.repeat)fire();return;
+  }
   if(e.ctrlKey||e.altKey||e.metaKey||e.target.closest('summary,a,input,textarea')||e.target.closest('#workshop,#art-studio'))return;
   if(e.code in keys){e.preventDefault();flip(keys[e.code],e.code,true);}
-  else if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();if(!e.repeat){focusTable();sound.unlock();game.launch();}}
+  else if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();if(!e.repeat)fire();}
   else if(e.code==='KeyP'&&!e.repeat){e.preventDefault();game.pause();}
 });
 window.addEventListener('keyup',e=>{if(e.code in keys)flip(keys[e.code],e.code,false);});

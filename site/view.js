@@ -97,7 +97,7 @@ function make3D(host,game,art){
     return {x:(p.x+1)*host.clientWidth/2, y:(1-p.y)*host.clientHeight/2};
   }
   function draw(){updateBank();game.flippers.forEach((f,i)=>{const dx=f.side*table.flipperLength*Math.cos(f.angle),dy=table.flipperLength*Math.sin(f.angle);bats[i].position.set(f.x+dx/2,H-f.y-dy/2,2);bats[i].rotation.z=Math.atan2(-dy,dx)-Math.PI/2;});
-    bars.forEach((bar,i)=>{const d=game.deflectors[i];bar.visible=d.active;if(!d.active)return;bar.position.set(d.x,H-d.y,1.5);bar.material.emissive.setRGB(d.flash*2,d.flash*3,d.flash*4);});
+    bars.forEach((bar,i)=>{const d=game.deflectors[i];bar.visible=d.active;if(!d.active)return;bar.position.set(d.x,H-d.y,1.5);bar.rotation.z=Math.atan2(-d.dy,d.dx)-Math.PI/2;bar.material.emissive.setRGB(d.flash*2,d.flash*3,d.flash*4);});
     caps.forEach(({base,cap,label},i)=>{const b=game.bumpers[i],t=b.flash/.16;for(const part of [base,cap,label]){part.visible=b.active;part.position.x=b.x;part.position.y=H-b.y;}cap.material.emissive.setRGB(t*.55,t*.24,0);label.position.z=3.36+t*.7;});
     const staged=game.nextBall;
     for(const {body,sphere,shadow} of ballMeshes){

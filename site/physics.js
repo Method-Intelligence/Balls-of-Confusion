@@ -6,7 +6,7 @@ const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 export function createGame(notify) {
   function newBall(index) {
     return {id:index+1, state:'ready', x:table.width-8, y:137, vx:0, vy:0,
-      retries:0, laneLocked:false, lastHits:new Map()};
+      laneLocked:false, lastHits:new Map()};
   }
   const balls = Array.from({length:table.balls}, (_, i) => newBall(i));
   const flippers = table.flippers.map(f => ({...f, angle:0.38, speed:0, down:false}));
@@ -31,7 +31,7 @@ export function createGame(notify) {
   };
   let remainder = 0;
   let clock = 0;
-  function launch() {
+  function launch(power = 60) {
     if (game.phase === 'paused' || game.phase === 'editing') return;
     if (game.phase === 'over') {
       balls.forEach((b,i) => Object.assign(b,newBall(i)));
@@ -42,7 +42,9 @@ export function createGame(notify) {
     // Even two presses in the same physics tick must launch distinct spheres.
     const spacing=2*table.ballRadius+.05;
     while (balls.some(other => other.state==='playing' && Math.hypot(b.x-other.x,b.y-other.y)<spacing)) b.y-=spacing;
-    b.vy=-table.launchSpeed*(1+(b.id-1)*.022+(b.retries%5)*.035);
+    const fraction=clamp(power,0,100)/100;
+    const soft=table.softLaunchSpeed ?? table.launchSpeed*.8;
+    b.vy=-(soft+(table.launchSpeed-soft)*fraction);
     b.vx=0; b.state='playing'; game.phase='playing';
     notify(game.inPlay>1 ? 'Multiball! '+game.inPlay+' balls in play.' : 'Ball '+b.id+' in play.', 'launch');
   }
@@ -59,7 +61,7 @@ export function createGame(notify) {
     notify(game.phase==='over' ? 'Game over. Final score '+game.score+'. Play again for a fresh table.' : 'Ball drained. Next ball ready.', 'drain');
   }
   function returnToLauncher(ball) {
-    ball.retries++; ball.state='ready'; ball.laneLocked=false;ball.lastHits.clear();
+    ball.state='ready'; ball.laneLocked=false;ball.lastHits.clear();
     Object.assign(ball,{x:table.width-8,y:137,vx:0,vy:0});
     game.phase=game.inPlay?'playing':'ready';
     notify('Ball back in the launch lane. Ready to fire again.');

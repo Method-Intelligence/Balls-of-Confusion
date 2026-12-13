@@ -6,19 +6,38 @@ export function createLayoutEditor(host, game, view, releaseFlippers, syncContro
   const toggle = el('edit-table');
   const source = el('layout-source');
   const status = el('piece-position');
+  const angle = el('deflector-angle');
   const pieces = [
     ...game.bumpers.map((body,i) => ({body,label:'Bumper '+(i+1),tag:'B'+(i+1),radius:body.radius,z:3.4})),
-    ...game.deflectors.map((body,i) => ({body,label:'Deflector '+(i+1),tag:'D'+(i+1),radius:Math.hypot(body.dx,body.dy)+1.35,z:1.5})),
+    ...game.deflectors.map((body,i) => ({body,label:'Deflector '+(i+1),tag:'D'+(i+1),originalDx:body.dx,originalDy:body.dy,radius:Math.hypot(body.dx,body.dy)+1.35,z:1.5})),
     {body:game.laneBank,label:'Rollover bank',tag:'ABC',radius:game.laneBank.halfLength+.85,z:1}
   ];
-  const positions = () => pieces.map(({body}) => ({x:body.x,y:body.y,active:body.active!==false}));
+  const positions = () => pieces.map(({body}) => ({x:body.x,y:body.y,active:body.active!==false,
+    ...(body.dx===undefined ? {} : {tilt:body.tilt ?? 'original'})}));
   const original = positions();
   const legacyKey = 'midom.pinball.layout.v1:'+JSON.stringify([table.layoutId ?? table.name,table.bumpers,table.deflectors,table.rails]);
   const previousKey = legacyKey+':'+JSON.stringify(table.laneBank);
   const storageKey = 'slots-v2:'+previousKey;
   let selected=0, before, priorPhase, priorMessage, drag;
   const handles=[];
-  function placeAll(layout) {layout.forEach((p,i)=>Object.assign(pieces[i].body,{x:p.x,y:p.y,active:p.active!==false}));}
+  function setTilt(piece, tilt='original') {
+    const {body,originalDx,originalDy}=piece;
+    const length=Math.hypot(originalDx,originalDy);
+    let dx=originalDx, dy=originalDy;
+    if(tilt==='vertical'){dx=0;dy=length;}
+    if(tilt==='left' || tilt==='right'){
+      dx=Math.abs(originalDx);dy=Math.abs(originalDy);
+      if(!dx || !dy){dx=length*4/Math.hypot(4,5);dy=length*5/Math.hypot(4,5);}
+      if(tilt==='right')dy=-dy;
+    }
+    Object.assign(body,{dx,dy,tilt});
+  }
+  function placeAll(layout) {
+    layout.forEach((p,i)=>{
+      const piece=pieces[i];Object.assign(piece.body,{x:p.x,y:p.y,active:p.active!==false});
+      if(piece.originalDx!==undefined)setTilt(piece,p.tilt);
+    });
+  }
   function distanceToRail(p,[ax,ay,bx,by]) {
     const dx=bx-ax,dy=by-ay;
     const u=Math.min(1,Math.max(0,((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy || 1)));
@@ -30,12 +49,22 @@ export function createLayoutEditor(host, game, view, releaseFlippers, syncContro
     if(pieces[i].body!==b)return [p];
     return Array.from({length:b.labels.length+1},(_,j)=>({x:p.x+(j-b.labels.length/2)*b.spacing,y:p.y}));
   }
+  // Closest point on the full swept flipper, including the raised tip.
+  function flipperClearance(p,f) {
+    const x=(p.x-f.x)*f.side,y=p.y-f.y;
+    const angle=Math.min(.38,Math.max(-.6,Math.atan2(y,x)));
+    return distanceToRail({x,y},[0,0,table.flipperLength*Math.cos(angle),table.flipperLength*Math.sin(angle)]);
+  }
+  const deflectorBottom=Math.min(...table.flippers.map(f=>f.y))-2*table.ballRadius;
   function fits(i,p,layout) {
     if(p?.active===false)return true;
     const r=pieces[i].radius,gap=2*table.ballRadius;
     if(!Number.isFinite(p?.x)||!Number.isFinite(p?.y))return false;
+    const isBar=pieces[i].originalDx!==undefined;
+    const bottom=isBar?deflectorBottom:104;
     return centers(i,p).every(center=>{
-      if(center.x-r<4||center.x+r>table.width-16||center.y-r<6||center.y+r>104)return false;
+      if(center.x-r<4||center.x+r>table.width-16||center.y-r<6||center.y+r>bottom)return false;
+      if(isBar && table.flippers.some(f=>flipperClearance(center,f)<r+table.flipperRadius+gap))return false;
       if(table.rails.some(rail=>distanceToRail(center,rail)<r+.85+gap))return false;
       if((priorPhase==='playing'||priorPhase==='paused')&&game.balls.some(b=>b.state==='playing' && Math.hypot(center.x-b.x,center.y-b.y)<r+table.ballRadius+1))return false;
       return layout.every((other,j)=>i===j||other.active===false||centers(j,other).every(q=>Math.hypot(center.x-q.x,center.y-q.y)>=r+pieces[j].radius+gap));
@@ -53,6 +82,13 @@ export function createLayoutEditor(host, game, view, releaseFlippers, syncContro
   }
   try {
     let saved=JSON.parse(localStorage.getItem(storageKey));
+    // The previous top-right corner was one diagonal. Keep compatible visitor layouts.
+    if(!saved && table.width===120 && table.rails.length===15){
+      const oldRails=[...table.rails.slice(0,3),[92,4,117,24],...table.rails.slice(9)];
+      oldRails[6]=[117,24,117,146];
+      const key='slots-v2:midom.pinball.layout.v1:'+JSON.stringify([table.layoutId ?? table.name,table.bumpers,table.deflectors,oldRails])+':'+JSON.stringify(table.laneBank);
+      saved=JSON.parse(localStorage.getItem(key));
+    }
     // The lower returns moved below the editable area. Reuse saved wide-table layouts.
     if(!saved && table.width===120 && table.flippers[0]?.y===134){
       for(const arch of [92,94]){
@@ -84,9 +120,16 @@ export function createLayoutEditor(host, game, view, releaseFlippers, syncContro
   }
   function select(i,notice='') {
     selected=i;const {label,body}=pieces[i];
+    el('deflector-angle-row').hidden = body.dx===undefined;
+    if(body.dx!==undefined)angle.value=body.dx===0?'vertical':body.dx*body.dy>0?'left':'right';
     handles.forEach((h,j)=>h.setAttribute('aria-pressed',String(j===i)));
     status.textContent=label+' · X '+body.x+' · Y '+body.y+'. '+notice;
   }
+  angle.addEventListener('change',()=>{
+    const piece=pieces[selected];
+    if(game.phase!=='editing' || piece.originalDx===undefined)return;
+    setTilt(piece,angle.value);select(selected,'Angle updated.');updateSource();
+  });
   function move(i,x,y) {
     const point={x:Math.round(x),y:Math.round(y)};
     if(!fits(i,point,positions())) {select(i,'Leave room for the ball and nearby pieces.');return;}
@@ -108,7 +151,7 @@ export function createLayoutEditor(host, game, view, releaseFlippers, syncContro
     const layout=positions();
     if(fits(index,{x:body.x,y:body.y},layout))return {x:body.x,y:body.y};
     let best=null,distance=Infinity;
-    for(let y=12;y<=99;y+=2)for(let x=10;x<=table.width-20;x+=2){
+    for(let y=12;y<=(body.dx===undefined?99:deflectorBottom);y+=2)for(let x=10;x<=table.width-20;x+=2){
       const d=(x-body.x)**2+(y-body.y)**2;
       if(d<distance&&fits(index,{x,y},layout)){best={x,y};distance=d;}
     }
