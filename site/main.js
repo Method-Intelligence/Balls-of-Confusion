@@ -75,9 +75,27 @@ createArtStudio(game,view);
 byId('message').textContent='Ready. Launch your first ball.';sync();
 const laneCount = byId('lane-count');
 let lastMask = -1;
+// Advance the gradient continuously so changes of speed never jump between colors.
+const sky = byId('midom-sky');
+const stillSky = matchMedia('(prefers-reduced-motion: reduce)');
+let skyPhase = Math.PI / 2, skySpeed = 0;
+function updateSky(dt) {
+  if (stillSky.matches || document.hidden || game.phase === 'paused' || game.phase === 'editing') return;
+  let fastest = 0;
+  for (const ball of game.balls) {
+    if (ball.state === 'playing') fastest = Math.max(fastest, Math.hypot(ball.vx, ball.vy));
+  }
+  // Physics caps speed at 155. Ease into fast shots and coast after a drain.
+  const target = Math.min(1, fastest / 155);
+  skySpeed += (target - skySpeed) * (1 - Math.exp(-dt / (target > skySpeed ? 0.16 : 0.55)));
+  const turnsPerSecond = 1 / 9 + skySpeed * (1 / 3 - 1 / 9);
+  skyPhase = (skyPhase + dt * turnsPerSecond * Math.PI * 2) % (Math.PI * 2);
+  sky.style.setProperty('--sky-x', (25 * (Math.cos(skyPhase) - 1)).toFixed(3) + '%');
+}
 let last = performance.now();
 function frame(now) {
   game.advance((now-last)/1000);
+  updateSky(Math.min(0.08, Math.max(0, (now-last)/1000)));
   last = now;
   const bank = game.laneBank;
   lights.update(bank, performance.now()/1000);

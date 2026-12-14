@@ -55,7 +55,30 @@ function drawLaneLights(c,bank){
     text(c,label,x,.1,lit?5.2:4.65,lit?'#30200c':'#b4d8eb',2*radius-.6);
   });
 }
-function textured(canvas){const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({map,transparent:true});}
+// Draw the opaque table first. Decals test depth but never mask the surface behind them.
+function textured(canvas, decal = true){const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({map,transparent:decal,depthWrite:!decal});}
+// Move one illuminated chevron over the five printed launch arrows.
+function chuteLights(game) {
+  const tile=makeCanvas(120,96), c=tile.getContext('2d');
+  c.scale(12,12);
+  const glow=c.createRadialGradient(5,4,0,5,4,4);
+  glow.addColorStop(0,'#ffb123cf');glow.addColorStop(1,'#ff990000');
+  c.fillStyle=glow;c.fillRect(0,0,10,8);
+  for(const [color,width] of [['#ffae16',1.8],['#fff9b7',1]]){
+    line(c,2.7,5.2,5,3,color,width);line(c,5,3,7.3,5.2,color,width);
+  }
+  let step=0,last=0;
+  function position(){
+    const now=performance.now(), count=game.inPlay;
+    if(count<2){step=0;last=0;return null;}
+    if(game.phase==='playing'){
+      if(last)step=(step+Math.min(100,now-last)/(count===3?90:160))%5;
+      last=now;
+    }else last=0;
+    return 105-8*Math.floor(step);
+  }
+  return {tile,position};
+}
 function make3D(host,game,art){
   const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));host.append(renderer.domElement);
   const scene=new THREE.Scene();scene.background=new THREE.Color('#0b284b');
@@ -63,7 +86,9 @@ function make3D(host,game,art){
   scene.add(new THREE.HemisphereLight(0xecfaff,0x416579,1.7));const sun=new THREE.DirectionalLight(0xe3f7ff,2.6);sun.position.set(-65,120,150);scene.add(sun);
   const mat=(color,metalness=.2)=>new THREE.MeshStandardMaterial({color,metalness,roughness:.34});
   function mesh(geometry,material,x,y,z){const m=new THREE.Mesh(geometry,material);m.position.set(x,H-y,z);scene.add(m);return m;}
-  const board=mesh(new THREE.PlaneGeometry(W,H),textured(art),W/2,75,0);
+  const chase=chuteLights(game);
+  const arrow=mesh(new THREE.PlaneGeometry(10,8),textured(chase.tile),W-8,105,.05);
+  const board=mesh(new THREE.PlaneGeometry(W,H),textured(art,false),W/2,75,0);
   function rod(x,y,X,Y,r,material,z){const dx=X-x,dy=Y-y;const m=mesh(new THREE.CapsuleGeometry(r,Math.hypot(dx,dy),4,12),material,(x+X)/2,(y+Y)/2,z);m.rotation.z=Math.atan2(-dy,dx)-Math.PI/2;return m;}
   const railMat=mat(colors.mint,.5),goldMat=mat(colors.gold,.28),pedestal=mat('#142d39');
   for(const [x,y,X,Y] of table.rails)rod(x,y,X,Y,.85,railMat,1);
@@ -83,11 +108,11 @@ function make3D(host,game,art){
     laneDecal.position.set(bank.x,H-bank.y,.18);
     dividerMeshes.forEach((m,i)=>m.position.set(bank.x-bankWidth/2+i*bank.spacing,H-bank.y,1));
   }
-  const caps=game.bumpers.map(b=>{const base=mesh(new THREE.CylinderGeometry(b.radius,b.radius+.45,2.2,40),pedestal,b.x,b.y,1.2);base.rotation.x=Math.PI/2;const cap=mesh(new THREE.CylinderGeometry(b.radius*.95,b.radius,1.6,40),mat(colors.gold),b.x,b.y,2.5);cap.rotation.x=Math.PI/2;const label=mesh(new THREE.PlaneGeometry(b.radius*1.93,b.radius*1.93),textured(capArt(b)),b.x,b.y,3.36);return {base,cap,label};});
+  const caps=game.bumpers.map(b=>{const base=mesh(new THREE.CylinderGeometry(b.radius,b.radius+.45,2.2,40),pedestal,b.x,b.y,1.2);base.rotation.x=Math.PI/2;const cap=mesh(new THREE.CylinderGeometry(b.radius*.95,b.radius,1.6,40),mat(colors.gold),b.x,b.y,2.5);cap.rotation.x=Math.PI/2;const label=mesh(new THREE.CircleGeometry(b.radius*.965,64),textured(capArt(b)),b.x,b.y,3.36);return {base,cap,label};});
   const bats=game.flippers.map(f=>{const body=rod(0,0,table.flipperLength,0,table.flipperRadius,goldMat,2);const pin=mesh(new THREE.CylinderGeometry(1.3,1.3,1.1,24),pedestal,f.x,f.y,4.2);pin.rotation.x=Math.PI/2;return body;});
   const ballGeo=new THREE.SphereGeometry(table.ballRadius,24,18), ballMat=mat('#f3f5f2',.24);
   const shadowGeo=new THREE.CircleGeometry(table.ballRadius*1.04,24);
-  const shadowMat=new THREE.MeshBasicMaterial({color:'#06272c',transparent:true,opacity:.65});
+  const shadowMat=new THREE.MeshBasicMaterial({color:'#06272c',transparent:true,depthWrite:false,opacity:.65});
   const ballMeshes=game.balls.map(b=>({body:b,sphere:mesh(ballGeo,ballMat,b.x,b.y,table.ballRadius+.28),shadow:mesh(shadowGeo,shadowMat,b.x,b.y,.12)}));
   function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);const halfH=Math.max(73.7,(W/2+.7)*h/w);camera.top=halfH;camera.bottom=-halfH;camera.right=halfH*w/h;camera.left=-camera.right;camera.updateProjectionMatrix();}
   new ResizeObserver(resize).observe(host);resize();
@@ -96,7 +121,9 @@ function make3D(host,game,art){
     const p=new THREE.Vector3(x,H-y,z).project(camera);
     return {x:(p.x+1)*host.clientWidth/2, y:(1-p.y)*host.clientHeight/2};
   }
-  function draw(){updateBank();game.flippers.forEach((f,i)=>{const dx=f.side*table.flipperLength*Math.cos(f.angle),dy=table.flipperLength*Math.sin(f.angle);bats[i].position.set(f.x+dx/2,H-f.y-dy/2,2);bats[i].rotation.z=Math.atan2(-dy,dx)-Math.PI/2;});
+  function draw(){
+    const y=chase.position();arrow.visible=y!==null;if(arrow.visible)arrow.position.y=H-y;
+    updateBank();game.flippers.forEach((f,i)=>{const dx=f.side*table.flipperLength*Math.cos(f.angle),dy=table.flipperLength*Math.sin(f.angle);bats[i].position.set(f.x+dx/2,H-f.y-dy/2,2);bats[i].rotation.z=Math.atan2(-dy,dx)-Math.PI/2;});
     bars.forEach((bar,i)=>{const d=game.deflectors[i];bar.visible=d.active;if(!d.active)return;bar.position.set(d.x,H-d.y,1.5);bar.rotation.z=Math.atan2(-d.dy,d.dx)-Math.PI/2;bar.material.emissive.setRGB(d.flash*2,d.flash*3,d.flash*4);});
     caps.forEach(({base,cap,label},i)=>{const b=game.bumpers[i],t=b.flash/.16;for(const part of [base,cap,label]){part.visible=b.active;part.position.x=b.x;part.position.y=H-b.y;}cap.material.emissive.setRGB(t*.55,t*.24,0);label.position.z=3.36+t*.7;});
     const staged=game.nextBall;
@@ -115,9 +142,11 @@ function make3D(host,game,art){
   return {draw,project,repaint};
 }
 function makeFlat(host,game,art){
+  const chase=chuteLights(game);
   const canvas=makeCanvas(600,900);host.replaceChildren(canvas);const c=canvas.getContext('2d');let labels=game.bumpers.map(b=>capArt(b));
   function project(x,y){const w=host.clientWidth,h=host.clientHeight,s=Math.min(w/W,h/H);return {x:(w-W*s)/2+x*s,y:(h-H*s)/2+y*s};}
   function draw(){const w=host.clientWidth,h=host.clientHeight,scale=Math.min(w/W,h/H),dpr=Math.min(devicePixelRatio,2);if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#0b284b';c.fillRect(0,0,w,h);c.translate((w-W*scale)/2,(h-H*scale)/2);c.scale(scale,scale);c.drawImage(art,0,0,W,H);
+    const arrowY=chase.position();if(arrowY!==null)c.drawImage(chase.tile,W-13,arrowY-4,10,8);
     const bank=game.laneBank;c.save();c.translate(bank.x,bank.y);drawLaneLights(c,bank);
     for(let i=0;i<=bank.labels.length;i++){const x=(i-bank.labels.length/2)*bank.spacing;line(c,x,-bank.halfLength,x,bank.halfLength,colors.mint,1.7);}c.restore();
     for(const r of table.rails)line(c,...r,colors.mint,1.7);
