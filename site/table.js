@@ -4,7 +4,7 @@ export const table = {
   layoutId: 'Orbit Club', // Keep visitors’ saved layouts when the display name changes.
   width: 120,
   // Set a slot after binding the Project image in Midom’s Project Media panel, for example '../assets/backglass.png'.
-  artwork: {surface:'', bumper1:'', bumper2:'', bumper3:'', bumper4:'', bumper5:'', marquee:'', apron:''},
+  artwork: {surface:'', bumperAtlas:'', cabinetAtlas:'', bumper1:'', bumper2:'', bumper3:'', bumper4:'', bumper5:'', marquee:'', apron:''},
   palette: { felt: '#1450a2', ink: '#edfaff', accent: '#70cfff', gold: '#b7edff', mint: '#56c7ff' },
   gravity: 46, balls: 3, softLaunchSpeed: 122, launchSpeed: 152, flipperKick: 99,
   bumpers: [

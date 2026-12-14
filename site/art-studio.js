@@ -1,8 +1,9 @@
+import { createTemplates, splitSheet } from './templates.js';
 import { createAssetSession } from '../libraries/three-0.180.0-assets-v1/MidomAssets.js';
 import { table } from './table.js';
 
 // Midom resolves each relative alias against the viewer's revision-scoped asset grant.
-const projectImage = /^\.\.\/assets\/[A-Za-z0-9_-]+\.(?:png|jpe?g|webp)$/;
+const projectImage = /^\.\.\/assets\/[A-Za-z0-9_-]+\.(?:png|jpe?g|webp)$/i;
 
 function fitImage(image, slot) {
   const canvas = document.createElement('canvas');
@@ -60,24 +61,30 @@ export function createArtStudio(game, view) {
   });
 
   async function loadProjectArt() {
-    const configured = slots.filter(slot => table.artwork?.[slot.id]);
+    const configured = [...slots,{id:"bumperAtlas"},{id:"cabinetAtlas"}].filter(slot => table.artwork?.[slot.id]);
     const allowed = configured.filter(slot => projectImage.test(table.artwork[slot.id]));
     const failed = configured.filter(slot => !allowed.includes(slot)).map(slot => slot.id);
     if (allowed.length) {
       const aliases = [...new Set(allowed.map(slot => table.artwork[slot.id]))];
+      const extracted = {};
       const session = await createAssetSession({assets:aliases, draco:false});
       try {
         await Promise.all(aliases.map(async alias => {
           const placements = allowed.filter(slot => table.artwork[slot.id] === alias);
           try {
             const texture = await session.loadTexture(alias);
-            for (const slot of placements) images[slot.id] = fitImage(texture.image, slot);
+            for (const slot of placements) {
+              if(slot.id.endsWith('Atlas')) Object.assign(extracted,splitSheet(texture.image,slot.id));
+              else images[slot.id]=fitImage(slot.id==='surface'?splitSheet(texture.image,'surface').surface:texture.image,slot);
+            }
           } catch { failed.push(...placements.map(slot => slot.id)); }
         }));
+        for(const [key,img] of Object.entries(extracted)) if(!images[key]) images[key]=img;
         paint();
       } finally { session.dispose(); }
     }
     if (failed.length) status.textContent = 'Check the Project Media bindings for '+failed.join(', ')+'.';
   }
+  createTemplates(game);
   loadProjectArt().catch(() => {status.textContent = 'Check the image bindings in the Midom page editor.';});
 }
